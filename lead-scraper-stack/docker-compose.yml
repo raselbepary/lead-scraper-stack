@@ -1,0 +1,164 @@
+# Lead Scraper stack: Google Maps scraper + email verifier + search page + API/MCP gateway.
+# All passwords and keys come from the .env file (copy .env.example to .env first).
+#
+# Plain VPS:  docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build
+# Coolify:    create a "Docker Compose" resource from this repo, paste the .env values,
+#             and set the domains for ui, gateway, server (and reacher if you want it public).
+
+x-db-url: &db_url postgres://gmaps:${POSTGRES_PASSWORD}@postgres:5432/gmapssaas?sslmode=disable
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gmaps
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: gmapssaas
+    volumes:
+      - gmaps-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gmaps -d gmapssaas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-off: creates/updates the scraper's database tables, then exits.
+  migrate:
+    image: golang:1.27-alpine
+    restart: "no"
+    environment:
+      DATABASE_URL: *db_url
+      GOFLAGS: -mod=mod
+    volumes:
+      - gmaps-gocache:/go/pkg/mod
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /m && cd /m
+        [ -f go.mod ] || go mod init migrator
+        printf 'package main\nimport (\n"fmt"\n"os"\n"github.com/gosom/google-maps-scraper/migrations"\n)\nfunc main() {\nn, err := migrations.RunWithDSN(os.Getenv("DATABASE_URL"))\nif err != nil { fmt.Println(err); os.Exit(1) }\nfmt.Println("migrations applied:", n)\n}\n' > main.go
+        go get github.com/gosom/google-maps-scraper/migrations@main
+        go run .
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-off: creates the scraper admin login (fails harmlessly if it already exists).
+  create-admin:
+    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    restart: "no"
+    environment:
+      DATABASE_URL: *db_url
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      HASHID_SALT: ${HASHID_SALT}
+    command: ["admin", "create-user", "--username", "${ADMIN_USER}", "--password", "${ADMIN_PASSWORD}"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Google Maps scraper web app + API (leads domain)
+  server:
+    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      SERVICE_FQDN_SERVER_8080: /
+      ADDR: ":8080"
+      DATABASE_URL: *db_url
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      HASHID_SALT: ${HASHID_SALT}
+      DISABLE_TELEMETRY: "1"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Runs the scrape jobs (headless browser)
+  worker:
+    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    restart: unless-stopped
+    command: ["worker"]
+    environment:
+      DATABASE_URL: *db_url
+      HASHID_SALT: ${HASHID_SALT}
+      CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      MAX_JOBS_PER_CYCLE: "100"
+      FAST_MODE: "false"
+      PROXIES: ${PROXIES:-}
+      DISABLE_TELEMETRY: "1"
+    shm_size: 1g
+    mem_limit: 2g
+    cpus: "1.5"
+    tmpfs:
+      - /tmp:size=512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Email verifier (Reacher). Needs outbound port 25 open on the VPS.
+  reacher:
+    image: reacherhq/backend:latest
+    restart: unless-stopped
+    environment:
+      SERVICE_FQDN_REACHER_8080: /
+      RCH__HTTP_HOST: 0.0.0.0
+      RCH__HTTP_PORT: "8080"
+      RCH__BACKEND_NAME: lead-collector
+      RCH__HELLO_NAME: ${VERIFY_HELLO_NAME}
+      RCH__FROM_EMAIL: ${VERIFY_FROM_EMAIL}
+      RCH__SMTP_TIMEOUT: "30"
+      RCH__HEADER_SECRET: ${REACHER_SECRET}
+      RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE: ${VERIFY_PER_MINUTE:-60}
+      RCH__THROTTLE__MAX_REQUESTS_PER_DAY: ${VERIFY_PER_DAY:-3000}
+      RCH__WORKER__ENABLE: "false"
+    mem_limit: 768m
+    shm_size: 256m
+
+  # Public REST API + MCP server + API keys + owner finder (api domain)
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    environment:
+      SERVICE_FQDN_GATEWAY_3000: /
+      MAPS_URL: http://server:8080
+      MAPS_KEY: ${MAPS_API_KEY}
+      REACHER_URL: http://reacher:8080
+      REACHER_SECRET: ${REACHER_SECRET}
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      DOCS_URL: https://${SCRAPE_DOMAIN}/developers
+      DATA_DIR: /data
+    volumes:
+      - gateway-data:/data
+    mem_limit: 256m
+
+  # Search & verify page, CSV tools, API keys page (scrape domain)
+  ui:
+    build: ./ui
+    restart: unless-stopped
+    environment:
+      SERVICE_FQDN_UI_80: /
+      UI_USER: ${UI_USER}
+      UI_PASSWORD: ${UI_PASSWORD}
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      MAPS_API_KEY: ${MAPS_API_KEY}
+      REACHER_SECRET: ${REACHER_SECRET}
+      API_DOMAIN: ${API_DOMAIN}
+      LEADS_DOMAIN: ${LEADS_DOMAIN}
+    depends_on:
+      - server
+      - reacher
+      - gateway
+
+volumes:
+  gmaps-pgdata:
+  gmaps-gocache:
+  gateway-data:

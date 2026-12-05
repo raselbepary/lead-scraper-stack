@@ -1,0 +1,40 @@
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+  location = /healthz { auth_basic off; access_log off; return 200 "ok"; }
+  auth_basic "Lead Scraper";
+  auth_basic_user_file /etc/nginx/.htpasswd;
+  location = /developers { try_files /api.html =404; add_header Cache-Control "no-store"; }
+  location / { try_files $uri /index.html; add_header Cache-Control "no-store"; }
+  location /manage/ {
+    proxy_pass http://gateway:3000/admin/;
+    proxy_set_header X-Admin-Token "${ADMIN_TOKEN}";
+    proxy_set_header Authorization "";
+    client_max_body_size 8k;
+  }
+  location /gw/ {
+    limit_except POST { deny all; }
+    proxy_pass http://gateway:3000/internal/;
+    proxy_set_header X-Admin-Token "${ADMIN_TOKEN}";
+    proxy_set_header Authorization "";
+    proxy_read_timeout 300s;
+    client_max_body_size 64k;
+  }
+  location /api/ {
+    proxy_pass http://server:8080;
+    proxy_set_header X-API-Key "${MAPS_API_KEY}";
+    proxy_set_header Authorization "";
+    proxy_set_header Host $host;
+    proxy_read_timeout 300s;
+    client_max_body_size 2m;
+  }
+  location = /verify {
+    limit_except POST { deny all; }
+    proxy_pass http://reacher:8080/v1/check_email;
+    proxy_set_header x-reacher-secret "${REACHER_SECRET}";
+    proxy_set_header Authorization "";
+    proxy_set_header Content-Type "application/json";
+    proxy_read_timeout 180s;
+    client_max_body_size 16k;
+  }
+}

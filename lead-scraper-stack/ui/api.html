@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API keys & docs — Lead Scraper</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --code:#0f172a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  header h1 { font-size:17px; margin:0; }
+  header nav a { color:var(--muted); text-decoration:none; font-size:13px; margin-left:16px; }
+  header nav a.on { color:var(--ink); font-weight:600; }
+  main { max-width:1100px; margin:24px auto; padding:0 20px; display:grid; gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  .card h2 { font-size:15px; margin:0 0 14px; }
+  .card h3 { font-size:14px; margin:26px 0 8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .card h3:first-of-type { margin-top:6px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  input[type=text] { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; min-width:260px; }
+  button { padding:9px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); font-weight:500; }
+  button.danger { background:#fff; color:var(--bad); border:1px solid #fecaca; font-weight:500; }
+  button.small { padding:5px 10px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  .num { font-variant-numeric:tabular-nums; }
+  .hint { color:var(--muted); font-size:12px; margin-top:8px; }
+  .empty { color:var(--muted); padding:16px 0; text-align:center; }
+  .newkey { margin-top:14px; padding:14px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:8px; display:none; }
+  .newkey code { font-size:14px; word-break:break-all; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  pre { background:var(--code); color:#e2e8f0; padding:14px; border-radius:8px; overflow-x:auto; font-size:12.5px; line-height:1.5; margin:8px 0; position:relative; }
+  pre code { background:none; padding:0; color:inherit; font-size:inherit; }
+  pre .copy { position:absolute; top:8px; right:8px; background:#1e293b; color:#cbd5e1; border:1px solid #334155; padding:3px 8px; font-size:11px; font-weight:500; }
+  .m { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:5px; color:#fff; }
+  .m.get { background:var(--ok); } .m.post { background:var(--accent); }
+  .path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13.5px; }
+  .toc a { color:var(--accent); text-decoration:none; margin-right:14px; font-size:13px; white-space:nowrap; }
+  .tbl td:first-child { white-space:nowrap; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .g { background:#dcfce7; color:var(--ok); } .y { background:#fef3c7; color:var(--warn); } .r { background:#fee2e2; color:var(--bad); } .b { background:#eef2ff; color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lead Scraper — API</h1>
+  <nav><a href="/">Search &amp; verify</a><a href="/developers" class="on">API keys &amp; docs</a></nav>
+</header>
+<main>
+  <section class="card">
+    <h2>API keys</h2>
+    <div class="row">
+      <div><label for="kname">Key name (e.g. "n8n", "Warmbly sync", "Client A")</label><input type="text" id="kname" placeholder="My integration" maxlength="80"></div>
+      <button id="kcreate">Create API key</button>
+    </div>
+    <div class="newkey" id="newkey">
+      <b>Copy your new key now — it won't be shown again.</b>
+      <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><code id="newkeyval"></code><button class="secondary small" id="newkeycopy">Copy</button></div>
+      <div class="hint" style="margin:0">Send it in the <code>X-API-Key</code> header on every request.</div>
+    </div>
+    <table style="margin-top:16px">
+      <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th>Requests</th><th></th></tr></thead>
+      <tbody id="keys"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+    </table>
+    <div class="hint">Keys are stored hashed. If you lose one, revoke it and create a new one. Revoking takes effect immediately.</div>
+  </section>
+
+  <section class="card" id="docs">
+    <h2>API documentation</h2>
+    <div class="toc">
+      <a href="#auth">Authentication</a><a href="#verify">Verify one email</a><a href="#bulk">Verify many</a><a href="#scrape">Start a scrape</a><a href="#jobs">List jobs</a><a href="#job">Job status</a><a href="#leads">Get leads</a><a href="#owner"><b>Find owner email</b></a><a href="#domain">Check domain</a><a href="#statuses">Email statuses</a><a href="#errors">Errors &amp; limits</a><a href="#mcp"><b>MCP server</b></a>
+    </div>
+
+    <h3 id="auth">Base URL &amp; authentication</h3>
+    <p>All endpoints live under <code id="baseurl">https://__API_HOST__</code>. Send your key in the <code>X-API-Key</code> header (or <code>Authorization: Bearer &lt;key&gt;</code>). Request and response bodies are JSON.</p>
+    <pre><code>curl https://__API_HOST__/v1/health</code></pre>
+
+    <h3 id="verify"><span class="m post">POST</span><span class="path">/v1/verify</span></h3>
+    <p>Checks one email address against its mail server. Usually takes 1–5 seconds, up to ~30 seconds for slow servers. Also works as <code>GET /v1/verify?email=…</code>.</p>
+    <pre><code>curl -X POST https://__API_HOST__/v1/verify \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "dr.smith@smithdental.com"}'</code></pre>
+    <p>Response:</p>
+    <pre><code>{
+  "email": "dr.smith@smithdental.com",
+  "status": "valid",
+  "verdict": "send",
+  "details": {
+    "valid_format": true,
+    "has_mail_server": true,
+    "mailbox_exists": true,
+    "catch_all": false,
+    "shared_inbox": false,
+    "disposable": false,
+    "full_inbox": false,
+    "free_provider": false,
+    "reacher_result": "safe"
+  }
+}</code></pre>
+
+    <h3 id="bulk"><span class="m post">POST</span><span class="path">/v1/verify/bulk</span></h3>
+    <p>Up to <b>50</b> emails per request; duplicates are removed. Runs at about 60 emails a minute, so a full batch can take close to a minute. Set your HTTP client timeout to at least 120 seconds.</p>
+    <pre><code>curl -X POST https://__API_HOST__/v1/verify/bulk \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["info@smithdental.com", "nobody@smithdental.com"]}'</code></pre>
+    <pre><code>{
+  "count": 2,
+  "summary": { "valid (shared inbox)": 1, "invalid: mailbox does not exist": 1 },
+  "results": [
+    { "email": "info@smithdental.com", "status": "valid (shared inbox)", "verdict": "send", "details": { … } },
+    { "email": "nobody@smithdental.com", "status": "invalid: mailbox does not exist", "verdict": "do_not_send", "details": { … } }
+  ]
+}</code></pre>
+
+    <h3 id="scrape"><span class="m post">POST</span><span class="path">/v1/scrape</span></h3>
+    <p>Queues Google Maps searches — one job per keyword, up to 50 per request. Jobs run one at a time in the background; a typical search takes 3–15 minutes.</p>
+    <table class="tbl">
+      <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>keywords</code></td><td>string[]</td><td>Required. Searches as you'd type them in Google Maps, e.g. <code>"dentist in Austin, TX"</code>. You can also send a single <code>keyword</code> string.</td></tr>
+        <tr><td><code>max_depth</code></td><td>number</td><td>Optional, 1–20, default 10. How far to scroll the results list. Higher = more places, slower.</td></tr>
+        <tr><td><code>lang</code></td><td>string</td><td>Optional, default <code>"en"</code>.</td></tr>
+        <tr><td><code>extract_emails</code></td><td>boolean</td><td>Optional, default <code>true</code>. Visits each website to find emails.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>curl -X POST https://__API_HOST__/v1/scrape \
+  -H "X-API-Key: YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"keywords": ["dentist in Austin, TX", "dentist in Dallas, TX"], "max_depth": 10}'</code></pre>
+    <pre><code>{
+  "jobs": [
+    { "id": "3f1c…", "keyword": "dentist in Austin, TX", "status": "queued" },
+    { "id": "9a7e…", "keyword": "dentist in Dallas, TX", "status": "queued" }
+  ]
+}</code></pre>
+
+    <h3 id="jobs"><span class="m get">GET</span><span class="path">/v1/jobs</span></h3>
+    <p>Lists jobs, newest first. Query: <code>limit</code> (1–100, default 50), <code>cursor</code> (from <code>next_cursor</code>).</p>
+    <pre><code>curl "https://__API_HOST__/v1/jobs?limit=20" -H "X-API-Key: YOUR_KEY"</code></pre>
+    <pre><code>{
+  "jobs": [
+    { "id": "3f1c…", "keyword": "dentist in Austin, TX", "status": "completed", "result_count": 118, "created_at": "2026-12-04T03:10:22Z" }
+  ],
+  "has_more": false,
+  "next_cursor": null
+}</code></pre>
+
+    <h3 id="job"><span class="m get">GET</span><span class="path">/v1/jobs/{id}</span></h3>
+    <p>Status of one job. Poll this every 30–60 seconds until <code>status</code> is <code>completed</code>. While waiting it can be <code>available</code>, <code>scheduled</code>, <code>running</code> or <code>retryable</code>; <code>discarded</code> or <code>cancelled</code> mean it failed for good.</p>
+    <pre><code>curl https://__API_HOST__/v1/jobs/3f1c… -H "X-API-Key: YOUR_KEY"</code></pre>
+
+    <h3 id="leads"><span class="m get">GET</span><span class="path">/v1/jobs/{id}/leads</span></h3>
+    <p>The cleaned leads of a job — junk emails removed, best email first (same as the CSV download on the search page).</p>
+    <table class="tbl">
+      <thead><tr><th>Query</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>only_with_email=true</code></td><td>Skip places without an email.</td></tr>
+        <tr><td><code>verify=true</code></td><td>Verify every email first. Bad ones are removed (shown in <code>removed_email</code>); the next good email moves up. Adds <code>email_status</code>. Max 300 emails per job, ~60/minute — use a long timeout.</td></tr>
+        <tr><td><code>format=csv</code></td><td>Return a CSV file instead of JSON.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>curl "https://__API_HOST__/v1/jobs/3f1c…/leads?only_with_email=true&amp;verify=true" \
+  -H "X-API-Key: YOUR_KEY" --max-time 600</code></pre>
+    <pre><code>{
+  "id": "3f1c…",
+  "keyword": "dentist in Austin, TX",
+  "status": "completed",
+  "count": 64,
+  "leads": [
+    {
+      "search": "dentist in Austin, TX",
+      "name": "Smith Family Dental",
+      "category": "Dentist",
+      "email": "info@smithdental.com",
+      "other_emails": ["dr.smith@smithdental.com"],
+      "phone": "+1 512-555-0100",
+      "website": "https://smithdental.com/",
+      "address": "100 Congress Ave, Austin, TX 78701",
+      "city": "Austin", "state": "TX", "country": "US",
+      "rating": 4.8, "reviews": 212,
+      "business_status": "",
+      "google_maps_url": "https://www.google.com/maps/place/…",
+      "place_id": "ChIJ…",
+      "email_status": "valid (shared inbox)"
+    }
+  ]
+}</code></pre>
+
+
+    <h3 id="owner"><span class="m post">POST</span><span class="path">/v1/owner/find</span></h3>
+    <p>Finds the owner, doctor or founder of a business and their personal email, using as few verifier checks as possible:</p>
+    <ol>
+      <li><b>Free mail-server check:</b> a DNS lookup with no verifier check. Domains with no mail server are skipped.</li>
+      <li><b>Owner name:</b> read from the website (home, About, Team, Meet the Doctor and Contact pages, plus the site's business data). You can also pass <code>owner_name</code> yourself.</li>
+      <li><b>Email on the site:</b> if one matches the owner's name, it's used (1 check).</li>
+      <li><b>Catch-all test:</b> 1 check per domain, remembered for 30 days. Catch-all domains, email-security filters (Proofpoint, Mimecast, Barracuda) and Yahoo get an <i>unconfirmed best guess</i> and no further checks.</li>
+      <li><b>Guessing:</b> tries <code>first@</code>, <code>first.last@</code>, <code>drlast@</code>, <code>flast@</code> and more, one at a time, and stops at the first confirmed address. At most 8 checks (<code>max_checks</code>, up to 12).</li>
+    </ol>
+    <table class="tbl">
+      <thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>website</code></td><td>string</td><td>Business website. Required unless <code>domain</code> or <code>emails</code> is given.</td></tr>
+        <tr><td><code>owner_name</code></td><td>string</td><td>Optional. Skips the website search.</td></tr>
+        <tr><td><code>domain</code></td><td>string</td><td>Optional. Use when the email domain differs from the website.</td></tr>
+        <tr><td><code>emails</code></td><td>string[]</td><td>Optional. Emails already known for this business.</td></tr>
+        <tr><td><code>max_checks</code></td><td>number</td><td>Optional, 1–12, default 8.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>curl -X POST https://__API_HOST__/v1/owner/find \
+  -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"website": "https://smithdental.com", "emails": ["info@smithdental.com"]}' --max-time 180</code></pre>
+    <pre><code>{
+  "website": "https://smithdental.com",
+  "domain": "smithdental.com",
+  "owner_name": "Dr. Sarah Smith",
+  "owner_title": "DDS",
+  "owner_email": "drsmith@smithdental.com",
+  "owner_email_status": "confirmed",
+  "name_source": "https://smithdental.com/meet-dr-smith",
+  "candidates": [ { "name": "Dr. Sarah Smith", "title": "DDS", "score": 14, "source": "…" } ],
+  "tried": [ { "email": "sarah@smithdental.com", "status": "invalid: mailbox does not exist" },
+             { "email": "sarah.smith@smithdental.com", "status": "invalid: mailbox does not exist" },
+             { "email": "drsmith@smithdental.com", "status": "valid" } ],
+  "domain_info": { "has_mx": true, "provider": "Google Workspace", "catch_all": false, "verifiable": true },
+  "checks_used": 4
+}</code></pre>
+    <table class="tbl">
+      <thead><tr><th>owner_email_status</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill g">confirmed</span></td><td>The verifier confirmed this mailbox exists.</td></tr>
+        <tr><td><span class="pill g">confirmed (found on website)</span></td><td>Taken from the site, matches the owner's name and was verified.</td></tr>
+        <tr><td><span class="pill y">unconfirmed best guess (…)</span></td><td>The domain is catch-all or can't be verified. Most likely format, unconfirmed: send carefully at low volume.</td></tr>
+        <tr><td><span class="pill r">not found</span></td><td>No format was confirmed within the check limit.</td></tr>
+        <tr><td><span class="pill r">no owner name found</span></td><td>No owner name found on the website. Pass <code>owner_name</code> if you know it.</td></tr>
+        <tr><td><span class="pill r">skipped: domain has no mail server</span></td><td>Free DNS check failed, so no checks were spent.</td></tr>
+        <tr><td><span class="pill r">no website domain</span></td><td>No usable domain. Social media pages and site builders like Wix subdomains are ignored.</td></tr>
+      </tbody>
+    </table>
+    <p>Results are remembered per domain for 30 days, so asking again is instant and uses no checks. <b>Bulk:</b> <code>POST /v1/owner/find/bulk</code> with <code>{"leads": [{"website": "…", "emails": ["…"]}, …]}</code>, up to 10 leads.</p>
+
+    <h3 id="domain"><span class="m post">POST</span><span class="path">/v1/domain/check</span></h3>
+    <p>Free mail-server lookup and mail provider label, then a catch-all test (1 check, remembered for 30 days). Send <code>"catch_all_test": false</code> to only do the free check. Also works as <code>GET /v1/domain/check?domain=…</code>.</p>
+    <pre><code>curl "https://__API_HOST__/v1/domain/check?domain=smithdental.com" -H "X-API-Key: YOUR_KEY"</code></pre>
+    <pre><code>{ "domain": "smithdental.com", "has_mx": true, "mx": ["aspmx.l.google.com"], "provider": "Google Workspace",
+  "guessable": true, "catch_all": false, "verifiable": true, "free_provider": false, "checks_used": 1 }</code></pre>
+
+    <h3 id="statuses">Email statuses</h3>
+    <table class="tbl">
+      <thead><tr><th>status</th><th>verdict</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill g">valid</span></td><td><code>send</code></td><td>Mailbox exists and accepts mail.</td></tr>
+        <tr><td><span class="pill g">valid (shared inbox)</span></td><td><code>send</code></td><td>Exists, but it's a general address like info@ or office@.</td></tr>
+        <tr><td><span class="pill y">catch-all</span></td><td><code>send_with_caution</code></td><td>The domain accepts every address, so this one can't be confirmed. Usually fine at lower volume.</td></tr>
+        <tr><td><span class="pill b">unknown: …</span></td><td><code>retry_later</code></td><td>Mail server didn't answer or the verifier was busy. Try again later.</td></tr>
+        <tr><td><span class="pill r">full inbox</span></td><td><code>do_not_send</code></td><td>Mailbox exists but can't receive mail right now.</td></tr>
+        <tr><td><span class="pill r">disposable</span></td><td><code>do_not_send</code></td><td>Throwaway email service.</td></tr>
+        <tr><td><span class="pill r">invalid: …</span></td><td><code>do_not_send</code></td><td>With the reason: <i>mailbox does not exist</i>, <i>bad format</i>, <i>domain has no mail server</i>, or <i>mailbox disabled</i>.</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="errors">Errors &amp; limits</h3>
+    <p>Errors return a non-2xx code with <code>{"error": "message"}</code>.</p>
+    <table class="tbl">
+      <tbody>
+        <tr><td><code>400</code></td><td>Bad request — missing or invalid fields.</td></tr>
+        <tr><td><code>401</code></td><td>Missing, wrong or revoked API key.</td></tr>
+        <tr><td><code>404</code></td><td>Unknown endpoint or job.</td></tr>
+        <tr><td><code>502</code></td><td>The scraper or verifier is down or restarting — retry in a minute.</td></tr>
+      </tbody>
+    </table>
+    <p class="hint">Limits: email verification is shared across all keys — about 60 checks a minute and 3,000 a day (this protects your server IP's reputation). Results are cached for 7 days, so re-checking the same email is instant and doesn't count against the mail server. Scrape jobs run one at a time.</p>
+
+
+    <h3 id="mcp">MCP server (Claude, Cursor, n8n, other AI tools)</h3>
+    <p>The same features are available as an <b>MCP server</b>, so an AI assistant can scrape and verify for you in plain language ("find dentists in Austin and give me the verified emails"). Use any API key from above.</p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>Server URL</td><td><code>https://__API_HOST__/mcp</code></td></tr>
+        <tr><td>Transport</td><td>Streamable HTTP</td></tr>
+        <tr><td>Auth</td><td>Header <code>Authorization: Bearer YOUR_KEY</code> (or <code>X-API-Key</code>). If the app has no header field, put the key in the URL: <code>https://__API_HOST__/mcp?key=YOUR_KEY</code></td></tr>
+      </tbody>
+    </table>
+    <p><b>Tools:</b></p>
+    <table class="tbl">
+      <tbody>
+        <tr><td><code>verify_email</code></td><td>Check one address. Returns status + verdict.</td></tr>
+        <tr><td><code>verify_emails</code></td><td>Check up to 50 addresses.</td></tr>
+        <tr><td><code>start_scrape</code></td><td>Queue Google Maps searches (one job per keyword).</td></tr>
+        <tr><td><code>list_jobs</code></td><td>Recent jobs with status and result counts.</td></tr>
+        <tr><td><code>get_job</code></td><td>Status of one job.</td></tr>
+        <tr><td><code>get_leads</code></td><td>Cleaned leads of a job, optionally verified, as JSON or CSV.</td></tr>
+        <tr><td><code>check_domain</code></td><td>Free mail-server lookup + provider + catch-all test.</td></tr>
+        <tr><td><code>find_owner_email</code></td><td>Owner name from the website + their personal email (verified guessing).</td></tr>
+        <tr><td><code>find_owner_emails</code></td><td>Same for up to 10 businesses at once.</td></tr>
+      </tbody>
+    </table>
+    <p><b>Claude (claude.ai / desktop):</b> Settings → Connectors → Add custom connector → name it "Lead Scraper" and paste the URL with your key:</p>
+    <pre><code>https://__API_HOST__/mcp?key=YOUR_KEY</code></pre>
+    <p><b>Claude Code:</b></p>
+    <pre><code>claude mcp add --transport http lead-scraper https://__API_HOST__/mcp \
+  --header "Authorization: Bearer YOUR_KEY"</code></pre>
+    <p><b>Cursor / Windsurf / VS Code</b> (<code>mcp.json</code>):</p>
+    <pre><code>{
+  "mcpServers": {
+    "lead-scraper": {
+      "url": "https://__API_HOST__/mcp",
+      "headers": { "Authorization": "Bearer YOUR_KEY" }
+    }
+  }
+}</code></pre>
+    <p><b>Apps that only support local (stdio) servers</b> — use the <code>mcp-remote</code> bridge:</p>
+    <pre><code>{
+  "mcpServers": {
+    "lead-scraper": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://__API_HOST__/mcp",
+               "--header", "Authorization: Bearer YOUR_KEY"]
+    }
+  }
+}</code></pre>
+    <p><b>n8n:</b> add an <i>MCP Client Tool</i> node to your AI Agent → Endpoint <code>https://__API_HOST__/mcp</code>, Server Transport <i>HTTP Streamable</i>, Authentication <i>Bearer Auth</i> with your key.</p>
+    <p class="hint">Treat a URL that contains <code>?key=</code> like a password. If it leaks, revoke that key above and make a new one. MCP calls count toward the key's request total and the shared verification limit.</p>
+
+    <h3>Example: scrape → wait → download (JavaScript / n8n Code node)</h3>
+    <pre><code>const BASE = 'https://__API_HOST__/v1';
+const H = { 'X-API-Key': 'YOUR_KEY', 'Content-Type': 'application/json' };
+
+const { jobs } = await (await fetch(BASE + '/scrape', {
+  method: 'POST', headers: H,
+  body: JSON.stringify({ keywords: ['dentist in Austin, TX'] })
+})).json();
+
+let job;
+do {
+  await new Promise(r =&gt; setTimeout(r, 60000));
+  job = await (await fetch(BASE + '/jobs/' + jobs[0].id, { headers: H })).json();
+} while (!['completed', 'discarded', 'cancelled'].includes(job.status));
+
+const { leads } = await (await fetch(
+  BASE + '/jobs/' + jobs[0].id + '/leads?only_with_email=true&amp;verify=true', { headers: H }
+)).json();</code></pre>
+
+    <h3>Example: Python</h3>
+    <pre><code>import requests
+r = requests.post("https://__API_HOST__/v1/verify/bulk",
+                  headers={"X-API-Key": "YOUR_KEY"},
+                  json={"emails": ["info@smithdental.com"]}, timeout=180)
+for x in r.json()["results"]:
+    print(x["email"], x["status"], x["verdict"])</code></pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (t) => t ? new Date(t).toLocaleString() : '—';
+
+async function manage(path, opts) {
+  const r = await fetch('/manage/keys' + path, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+async function loadKeys() {
+  try {
+    const d = await manage('');
+    const list = (d.keys || []).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    $('keys').innerHTML = list.length ? list.map((k) =>
+      '<tr><td>' + esc(k.name) + '</td><td><code>' + esc(k.prefix) + '…</code></td><td>' + esc(when(k.created_at)) + '</td><td>' + esc(when(k.last_used_at)) +
+      '</td><td class="num">' + esc(k.requests) + '</td><td><button class="danger small" data-revoke="' + esc(k.id) + '" data-name="' + esc(k.name) + '">Revoke</button></td></tr>'
+    ).join('') : '<tr><td colspan="6" class="empty">No API keys yet. Create one above.</td></tr>';
+  } catch (e) {
+    $('keys').innerHTML = '<tr><td colspan="6" class="empty">Could not load keys: ' + esc(e.message) + '</td></tr>';
+  }
+}
+$('kcreate').onclick = async () => {
+  $('kcreate').disabled = true;
+  try {
+    const k = await manage('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('kname').value }) });
+    $('newkeyval').textContent = k.key;
+    $('newkey').style.display = 'block';
+    $('newkeycopy').textContent = 'Copy';
+    $('kname').value = '';
+    loadKeys();
+  } catch (e) { alert('Could not create key: ' + e.message); }
+  $('kcreate').disabled = false;
+};
+$('newkeycopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('newkeyval').textContent); $('newkeycopy').textContent = 'Copied'; }
+  catch (e) { const r = document.createRange(); r.selectNode($('newkeyval')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+};
+$('keys').addEventListener('click', async (ev) => {
+  const id = ev.target.getAttribute && ev.target.getAttribute('data-revoke');
+  if (!id) return;
+  if (!confirm('Revoke "' + ev.target.getAttribute('data-name') + '"? Anything using this key will stop working immediately.')) return;
+  ev.target.disabled = true;
+  try { await manage('/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { alert(e.message); }
+  loadKeys();
+});
+document.querySelectorAll('pre').forEach((pre) => {
+  const b = document.createElement('button');
+  b.className = 'copy'; b.textContent = 'Copy';
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(pre.querySelector('code').textContent); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); } catch (e) {}
+  };
+  pre.appendChild(b);
+});
+loadKeys();
+</script>
+</body>
+</html>

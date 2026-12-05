@@ -1,0 +1,27 @@
+# Only for a plain VPS without Coolify: Caddy gives every domain automatic HTTPS.
+# docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SCRAPE_DOMAIN: ${SCRAPE_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      LEADS_DOMAIN: ${LEADS_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - ui
+      - gateway
+      - server
+
+volumes:
+  caddy-data:
+  caddy-config:

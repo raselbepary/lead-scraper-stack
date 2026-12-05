@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Scraper</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:17px; margin:0; }
+  header a { color:var(--muted); text-decoration:none; font-size:13px; }
+  main { max-width:1100px; margin:24px auto; padding:0 20px; display:grid; gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  .card h2 { font-size:15px; margin:0 0 14px; }
+  textarea { width:100%; min-height:130px; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; resize:vertical; }
+  .row { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; margin-top:14px; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  select, input[type=text] { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .check { display:flex; align-items:center; gap:6px; font-size:14px; color:var(--ink); margin:0; padding-bottom:8px; }
+  button { padding:9px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--ink); border:1px solid var(--line); font-weight:500; }
+  button:disabled { opacity:.5; cursor:default; }
+  .hint { color:var(--muted); font-size:12px; margin-top:8px; }
+  #msg { margin-top:12px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  td.num { font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; background:#eef2ff; color:var(--accent); }
+  .pill.completed { background:#dcfce7; color:var(--ok); }
+  .pill.running { background:#fef3c7; color:var(--warn); }
+  .pill.failed, .pill.discarded, .pill.cancelled { background:#fee2e2; color:var(--bad); }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .toolbar .left { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .small { padding:5px 10px; font-size:12px; }
+  .empty { color:var(--muted); padding:20px 0; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lead Scraper — Google Maps</h1>
+  <span><a href="/developers" style="margin-right:16px">API keys &amp; docs</a><a href="https://__LEADS_HOST__/admin/" target="_blank" rel="noopener">Admin panel ↗</a></span>
+</header>
+<main>
+  <section class="card">
+    <h2>New search</h2>
+    <label for="kw">Searches — one per line (e.g. "dentists in Gulshan Dhaka")</label>
+    <textarea id="kw" placeholder="dentists in Gulshan Dhaka&#10;roofing contractors in Austin TX&#10;real estate agents in Dubai Marina"></textarea>
+    <div class="row">
+      <div>
+        <label for="depth">How many results per search</label>
+        <select id="depth">
+          <option value="1">~20 (fast)</option>
+          <option value="3">~60</option>
+          <option value="5" selected>~100</option>
+          <option value="10">~120 (max, slow)</option>
+        </select>
+      </div>
+      <div>
+        <label for="lang">Language</label>
+        <input type="text" id="lang" value="en" size="4">
+      </div>
+      <label class="check"><input type="checkbox" id="email" checked> Find emails (visits each website, slower)</label>
+      <button id="go">Start scraping</button>
+    </div>
+    <div id="msg"></div>
+    <div class="hint">Each search runs as its own job, one after another. Expect a few minutes per search; more with emails on. With "Verify emails" on, downloads take about a second per email (results are remembered for 30 days).</div>
+  </section>
+
+  <section class="card">
+    <h2>Verify emails</h2>
+    <label for="vlist">Paste emails — one per line, or separated by commas/spaces</label>
+    <textarea id="vlist" placeholder="info@example.com&#10;dr.smith@clinic.com"></textarea>
+    <div class="row">
+      <button id="vgo">Verify</button>
+      <button class="secondary" id="vdl" disabled>Download results CSV</button>
+      <span id="vsum" class="hint" style="margin:0 0 8px"></span>
+    </div>
+    <table style="margin-top:14px"><thead><tr><th>Email</th><th>Result</th></tr></thead><tbody id="vres"></tbody></table>
+    <div class="hint"><b>valid</b> = mailbox exists · <b>(shared inbox)</b> = info@, office@ and similar · <b>catch-all</b> = server accepts any address, so this one cannot be confirmed; usually OK to email · <b>full inbox</b> / <b>disposable</b> / <b>invalid: …</b> = do not send, removed automatically from downloads · <b>unknown</b> = server did not answer, try again later. About 1 second per email, max 60 a minute.</div>
+  </section>
+
+  <section class="card">
+    <h2>Find owner emails</h2>
+    <label for="olist">Websites — one per line. Add the owner's name after a comma if you already know it (e.g. "smithdental.com, John Smith")</label>
+    <textarea id="olist" placeholder="smithdental.com&#10;https://www.austinroofingpros.com&#10;brightsmiles.com, Sarah Chen"></textarea>
+    <div class="row">
+      <button id="ogo">Find owners</button>
+      <button class="secondary" id="ostop" disabled>Stop</button>
+      <button class="secondary" id="odl" disabled>Download results CSV</button>
+      <span id="osum" class="hint" style="margin:0 0 8px"></span>
+    </div>
+    <div style="margin-top:14px;overflow-x:auto"><table><thead><tr><th>Website</th><th>Owner</th><th>Owner email</th><th>Result</th><th>Checks</th></tr></thead><tbody id="ores"></tbody></table></div>
+    <div class="hint">For each website: free mail-server check first (no mail server = skipped), then the owner/doctor/founder name is found on the site (About, Team, Meet the Doctor pages). An email on the site that matches the name is used; otherwise common formats (first@, first.last@, drlast@ …) are verified one at a time until one is confirmed (max 8 checks). <b>confirmed</b> / <b>found on website</b> = safe to use · <b>unconfirmed guess</b> = catch-all or unverifiable server (Proofpoint, Mimecast…), most likely format · <b>no owner name found</b> = site doesn't name the owner; add it after a comma and run again. About 10–60 seconds per website, 3 at a time. Up to 500 per run.</div>
+    <h2 style="margin:22px 0 10px;padding-top:18px;border-top:1px solid var(--line)">Bulk from a CSV file</h2>
+    <div class="row" style="margin-top:0">
+      <div><label for="ofile">1. Choose a CSV file</label><input type="file" id="ofile" accept=".csv,text/csv,.txt"></div>
+      <div><label for="odom">2. Website / domain column</label><select id="odom" disabled><option>—</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="ofull">Owner full name column (optional)</label><select id="ofull" disabled><option value="-1">— none —</option></select></div>
+      <div><label for="ofirst">or First name column</label><select id="ofirst" disabled><option value="-1">— none —</option></select></div>
+      <div><label for="olast">+ Last name column</label><select id="olast" disabled><option value="-1">— none —</option></select></div>
+    </div>
+    <div class="row">
+      <button id="cogo" disabled>Find owners in CSV</button>
+      <button class="secondary" id="costop" disabled>Stop</button>
+      <button class="secondary" id="codl" disabled>Download CSV with results</button>
+      <span id="cosum" class="hint" style="margin:0 0 8px"></span>
+    </div>
+    <div id="coprev" style="margin-top:14px;overflow-x:auto"></div>
+    <div class="hint">The domain column can hold a website (https://smithdental.com), a bare domain (smithdental.com) or even an email (info@smithdental.com) — the domain is taken from it. If you pick name columns, those names are used and the website isn't searched for a name (faster, and works for sites that don't list the owner); rows with an empty name fall back to searching the website. Four columns are added at the end: <b>owner_name, owner_title, owner_email, owner_email_status</b>. Rows sharing the same domain + name are looked up once. Keep this tab open while it runs; you can stop anytime and download what's done.</div>
+  </section>
+
+  <section class="card">
+    <h2>Verify a CSV file</h2>
+    <div class="row" style="margin-top:0">
+      <div><label for="cfile">1. Choose a CSV file</label><input type="file" id="cfile" accept=".csv,text/csv,.txt"></div>
+      <div><label for="ccol">2. Email column</label><select id="ccol" disabled><option>—</option></select></div>
+      <label class="check"><input type="checkbox" id="cdrop"> Remove rows with bad emails from the download</label>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="cown"> Also find owner emails</label>
+      <div><label for="cweb">Website column (for the owner finder)</label><select id="cweb" disabled><option>—</option></select></div>
+    </div>
+    <div class="row">
+      <button id="cgo" disabled>Verify CSV</button>
+      <button class="secondary" id="cstop" disabled>Stop</button>
+      <button class="secondary" id="cdl" disabled>Download CSV with results</button>
+      <span id="csum" class="hint" style="margin:0 0 8px"></span>
+    </div>
+    <div id="cprev" style="margin-top:14px;overflow-x:auto"></div>
+    <div class="hint">A new column <b>email_status</b> is added right after the email column, with the same results as above. If a cell has several emails, each one is checked and listed. Keep this tab open while it runs — about 60 emails a minute (1,000 emails ≈ 17 min). Emails checked in the last 30 days are reused instantly. You can stop anytime and download what's done; unchecked rows are marked <b>not checked</b>. <b>Also find owner emails</b> looks for the owner/doctor/founder on each website and adds <b>owner_name, owner_title, owner_email, owner_email_status</b> columns. Domains with no mail server are skipped for free and catch-all domains get an unconfirmed best guess, so verifier checks are only spent where they can confirm an email. About 10–60 seconds per lead.</div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">Jobs</h2>
+      <div class="left">
+        <label class="check"><input type="checkbox" id="onlyEmail"> Only leads with email</label>
+        <label class="check" title="Checks each email with Reacher before download. Removes invalid ones."><input type="checkbox" id="verify" checked> Verify emails</label>
+        <label class="check" title="Finds the owner/doctor/founder name on each website and their personal email (free mail-server check first, catch-all domains skipped). Slower: about 10-60 seconds per lead."><input type="checkbox" id="owner"> Find owner emails</label>
+        <button class="small" id="exportSel">Download selected as one CSV</button>
+        <button class="secondary small" id="exportAll">Download all completed</button>
+        <button class="secondary small" id="refresh">Refresh</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th style="width:28px"><input type="checkbox" id="selAll" title="Select all completed"></th><th>Search</th><th>Status</th><th>Results</th><th>Created</th><th></th></tr></thead>
+      <tbody id="jobs"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let jobsCache = [];
+const selected = new Set();
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function setMsg(text, color) {
+  $('msg').textContent = text;
+  $('msg').style.color = color || 'inherit';
+}
+
+async function api(path, opts) {
+  const r = await fetch('/api/v1' + path, opts);
+  if (!r.ok) {
+    let t = '';
+    try { t = await r.text(); } catch (e) {}
+    throw new Error('HTTP ' + r.status + ' ' + t);
+  }
+  return r.json();
+}
+
+$('go').onclick = async () => {
+  const lines = $('kw').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!lines.length) { setMsg('Type at least one search.', 'var(--bad)'); return; }
+  $('go').disabled = true;
+  let ok = 0, fail = 0;
+  for (const keyword of lines) {
+    setMsg('Queuing ' + (ok + fail + 1) + ' of ' + lines.length + '…');
+    try {
+      await api('/scrape', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          keyword: keyword,
+          lang: ($('lang').value || 'en').trim(),
+          max_depth: parseInt($('depth').value, 10),
+          email: $('email').checked
+        })
+      });
+      ok++;
+    } catch (e) {
+      fail++;
+      console.error(e);
+    }
+  }
+  $('go').disabled = false;
+  if (fail) setMsg(ok + ' queued, ' + fail + ' failed. Check the browser console for details.', 'var(--bad)');
+  else { setMsg(ok + ' search' + (ok === 1 ? '' : 'es') + ' queued.', 'var(--ok)'); $('kw').value = ''; }
+  loadJobs();
+};
+
+async function loadJobs() {
+  try {
+    let all = [], cursor = '';
+    for (let i = 0; i < 5; i++) {
+      const d = await api('/jobs?limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      all = all.concat(d.jobs || []);
+      if (!d.has_more || !d.next_cursor) break;
+      cursor = d.next_cursor;
+    }
+    jobsCache = all;
+    renderJobs();
+  } catch (e) {
+    $('jobs').innerHTML = '<tr><td colspan="6" class="empty">Could not load jobs: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+function renderJobs() {
+  if (!jobsCache.length) {
+    $('jobs').innerHTML = '<tr><td colspan="6" class="empty">No jobs yet. Add a search above.</td></tr>';
+    return;
+  }
+  $('jobs').innerHTML = jobsCache.map((j) => {
+    const st = (j.status || '').toLowerCase();
+    const created = j.created_at ? new Date(j.created_at).toLocaleString() : '';
+    const btn = st === 'completed'
+      ? '<button class="secondary small" data-dl="' + esc(j.job_id) + '">Download CSV</button>'
+      : (j.error ? '<span title="' + esc(j.error) + '" style="color:var(--bad);font-size:12px">error</span>' : '');
+    const cb = st === 'completed' ? '<input type="checkbox" class="sel" value="' + esc(j.job_id) + '"' + (selected.has(j.job_id) ? ' checked' : '') + '>' : '';
+    return '<tr><td>' + cb + '</td><td>' + esc(j.keyword) + '</td><td><span class="pill ' + esc(st) + '">' + esc(st || 'unknown') +
+      '</span></td><td class="num">' + esc(j.result_count || 0) + '</td><td>' + esc(created) + '</td><td>' + btn + '</td></tr>';
+  }).join('');
+}
+
+$('jobs').addEventListener('click', async (ev) => {
+  const id = ev.target && ev.target.getAttribute('data-dl');
+  if (!id) return;
+  ev.target.disabled = true;
+  ev.target.textContent = 'Preparing…';
+  try {
+    const job = await api('/jobs/' + encodeURIComponent(id));
+    let rows = toRows([job]);
+    if ($('verify').checked) rows = await verifyRows(rows, ev.target);
+    if ($('owner').checked) rows = await findOwners(rows, ev.target);
+    downloadCsv(rows, slug(job.keyword) + '.csv');
+  } catch (e) {
+    alertMsg('Download failed: ' + e.message);
+  }
+  ev.target.disabled = false;
+  ev.target.textContent = 'Download CSV';
+});
+
+$('jobs').addEventListener('change', (ev) => {
+  if (!ev.target.classList.contains('sel')) return;
+  if (ev.target.checked) selected.add(ev.target.value); else selected.delete(ev.target.value);
+});
+$('selAll').onchange = (ev) => {
+  jobsCache.filter((j) => (j.status || '').toLowerCase() === 'completed').forEach((j) => {
+    if (ev.target.checked) selected.add(j.job_id); else selected.delete(j.job_id);
+  });
+  renderJobs();
+};
+
+let verifyCache = {};
+try { verifyCache = JSON.parse(localStorage.getItem('verifyCache2') || '{}'); } catch (e) {}
+function saveVerifyCache() { try { localStorage.setItem('verifyCache2', JSON.stringify(verifyCache)); } catch (e) {} }
+
+// Turn Reacher's detailed result into a plain reason.
+function reasonFrom(d) {
+  const syn = d.syntax || {}, mx = d.mx || {}, misc = d.misc || {}, smtp = d.smtp || {};
+  if (syn.is_valid_syntax === false) return 'invalid: bad format';
+  if (mx.accepts_mail === false) return 'invalid: domain has no mail server';
+  if (misc.is_disposable) return 'disposable';
+  const smtpOk = smtp && typeof smtp.is_deliverable === 'boolean';
+  if (!smtpOk) return 'unknown: mail server did not answer';
+  if (smtp.can_connect_smtp === false) return 'unknown: mail server did not answer';
+  if (smtp.has_full_inbox) return 'full inbox';
+  if (smtp.is_disabled) return 'invalid: mailbox disabled';
+  const role = misc.is_role_account ? ' (shared inbox)' : '';
+  if (smtp.is_catch_all) return 'catch-all' + role;
+  if (!smtp.is_deliverable) return 'invalid: mailbox does not exist';
+  return 'valid' + role;
+}
+const ORDER = ['valid', 'valid (shared inbox)', 'catch-all', 'catch-all (shared inbox)', 'unknown: mail server did not answer'];
+function rankOf(s) { const i = ORDER.indexOf(s); return i < 0 ? 9 : i; }
+function isBad(s) { return !s || s.startsWith('invalid') || s === 'full inbox' || s === 'disposable'; }
+function pillClass(s) { return s.startsWith('valid') ? 'completed' : isBad(s) ? 'failed' : s.startsWith('catch-all') ? 'running' : ''; }
+
+async function verifyOne(email) {
+  const hit = verifyCache[email];
+  if (hit && hit.t > Date.now() - 30 * 864e5) return hit.s;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'invalid: bad format';
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const r = await fetch('/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to_email: email }) });
+      if (r.status === 429 || r.status === 502 || r.status === 503 || r.status === 504) { await new Promise((ok) => setTimeout(ok, 5000)); continue; }
+      if (!r.ok) return 'unknown: verifier busy, try again';
+      const s = reasonFrom(await r.json());
+      if (!s.startsWith('unknown')) verifyCache[email] = { s: s, t: Date.now() };
+      return s;
+    } catch (e) { await new Promise((ok) => setTimeout(ok, 3000)); }
+  }
+  return 'unknown: verifier busy, try again';
+}
+
+async function verifyRows(rows, btn) {
+  const emails = [];
+  rows.forEach((r) => [r.email].concat(r.other_emails ? r.other_emails.split('; ') : []).forEach((e) => { if (e && !emails.includes(e)) emails.push(e); }));
+  const status = {};
+  let done = 0, next = 0;
+  async function lane() {
+    while (next < emails.length) {
+      const e = emails[next++];
+      status[e] = await verifyOne(e);
+      done++;
+      btn.textContent = 'Verifying ' + done + ' of ' + emails.length + '…';
+      if (done % 10 === 0) saveVerifyCache();
+    }
+  }
+  await Promise.all([lane(), lane(), lane(), lane()]);
+  saveVerifyCache();
+  const out = [];
+  for (const r of rows) {
+    const all = [r.email].concat(r.other_emails ? r.other_emails.split('; ') : []).filter(Boolean);
+    const good = all.filter((e) => !isBad(status[e])).sort((a, b) => rankOf(status[a]) - rankOf(status[b]));
+    r.email = good[0] || '';
+    r.other_emails = good.slice(1).join('; ');
+    r.email_status = r.email ? status[r.email] : (all.length ? 'removed: ' + status[all[0]] : '');
+    if ($('onlyEmail').checked && !r.email) continue;
+    out.push(r);
+  }
+  return out;
+}
+
+async function exportJobs(ids, btn, label, filename) {
+  if (!ids.length) { alertMsg('Tick at least one completed job first.'); return; }
+  btn.disabled = true;
+  const jobs = [];
+  for (let i = 0; i < ids.length; i++) {
+    btn.textContent = 'Fetching ' + (i + 1) + ' of ' + ids.length + '…';
+    try { jobs.push(await api('/jobs/' + encodeURIComponent(ids[i]))); } catch (e) { console.error(e); }
+  }
+  const seen = new Set();
+  const rows = toRows(jobs).filter((r) => {
+    const key = r.place_id || (r.name + '|' + r.phone);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  let finalRows = rows;
+  if ($('verify').checked) {
+    const before = rows.filter((r) => r.email).length;
+    finalRows = await verifyRows(rows, btn);
+    const st = {};
+    finalRows.forEach((r) => { if (r.email_status) st[r.email_status] = (st[r.email_status] || 0) + 1; });
+    setMsg('Verified ' + before + ' leads with email — ' + Object.keys(st).sort((a, b) => rankOf(a) - rankOf(b)).map((k) => st[k] + ' ' + k).join(' · ') + '. Bad emails were removed.', 'var(--ok)');
+  }
+  if ($('owner').checked) finalRows = await findOwners(finalRows, btn);
+  finalRows.sort((a, b) => (a.email || a.owner_email ? 0 : 1) - (b.email || b.owner_email ? 0 : 1) || (rankOf(a.email_status) - rankOf(b.email_status)));
+  downloadCsv(finalRows, filename);
+  btn.disabled = false;
+  btn.textContent = label;
+}
+
+$('exportSel').onclick = () => {
+  const ids = jobsCache.filter((j) => selected.has(j.job_id)).map((j) => j.job_id);
+  exportJobs(ids, $('exportSel'), 'Download selected as one CSV', 'leads-selected-' + new Date().toISOString().slice(0, 10) + '.csv');
+};
+
+$('exportAll').onclick = () => {
+  const ids = jobsCache.filter((j) => (j.status || '').toLowerCase() === 'completed').map((j) => j.job_id);
+  exportJobs(ids, $('exportAll'), 'Download all completed', 'leads-all-' + new Date().toISOString().slice(0, 10) + '.csv');
+};
+
+$('refresh').onclick = loadJobs;
+
+async function ownerLookup(body) {
+  try {
+    const r = await fetch('/gw/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) return { owner_email_status: 'error: owner finder busy, try again' };
+    return await r.json();
+  } catch (e) { return { owner_email_status: 'error: owner finder busy, try again' }; }
+}
+function ownerShort(s) { return String(s || '').replace(/^unconfirmed best guess \(.*\)$/, 'unconfirmed guess').replace(/^skipped: /, 'skipped: '); }
+async function findOwners(rows, btn) {
+  const targets = rows.filter((r) => r.website);
+  const out = new Map();
+  let next = 0, done = 0, found = 0;
+  async function lane() {
+    while (next < targets.length) {
+      const r = targets[next++];
+      const res = await ownerLookup({ website: r.website, emails: [r.email].concat(r.other_emails ? String(r.other_emails).split('; ') : []).filter(Boolean) });
+      out.set(r, res);
+      done++;
+      if (res.owner_email && /confirmed|found on website/.test(res.owner_email_status || '') && !/unconfirmed/.test(res.owner_email_status)) found++;
+      btn.textContent = 'Finding owners ' + done + ' of ' + targets.length + ' (' + found + ' confirmed)…';
+    }
+  }
+  await Promise.all([lane(), lane(), lane()]);
+  const result = rows.map((r) => {
+    const o = out.get(r) || { owner_email_status: r.website ? '' : 'no website' };
+    const row = {};
+    for (const k of Object.keys(r)) {
+      row[k] = r[k];
+      if (k === 'other_emails') {
+        row.owner_name = o.owner_name || '';
+        row.owner_title = o.owner_title || '';
+        row.owner_email = o.owner_email || '';
+        row.owner_email_status = o.owner_email_status || '';
+      }
+    }
+    return row;
+  });
+  const st = {};
+  result.forEach((r) => { const k = (r.owner_email_status || 'no website').replace(/ \(.*$/, ''); st[k] = (st[k] || 0) + 1; });
+  setMsg('Owner finder: ' + Object.keys(st).map((k) => st[k] + ' ' + k).join(' · '), 'var(--ok)');
+  return $('onlyEmail').checked ? result.filter((r) => r.email || r.owner_email) : result;
+}
+
+function alertMsg(t) { setMsg(t, 'var(--bad)'); window.scrollTo(0, 0); }
+
+function slug(s) {
+  return String(s || 'leads').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'leads';
+}
+
+const JUNK = /(greensock|sentry|wixpress|example\.|domain\.com|email\.com|yourdomain|godaddy|squarespace|wordpress|w3\.org|schema\.org|googleapis|cloudflare|jquery|bootstrap|fontawesome|placeholder|test\.com|mysite|company\.com|weebly|shopify)/i;
+const FREE = new Set(['gmail.com','yahoo.com','hotmail.com','outlook.com','aol.com','icloud.com','msn.com','live.com','comcast.net','sbcglobal.net','att.net','me.com','verizon.net','cox.net','ymail.com','protonmail.com']);
+const ROLE = ['info','office','contact','hello','frontdesk','appointments'];
+function baseDomain(d) {
+  d = String(d || '').toLowerCase().split(':')[0].replace(/^www\./, '');
+  const p = d.split('.');
+  return p.length >= 2 ? p.slice(-2).join('.') : d;
+}
+function cleanEmails(list, website) {
+  let site = '';
+  try { site = website ? baseDomain(new URL(website).hostname) : ''; } catch (e) {}
+  const out = [];
+  for (let e of (list || [])) {
+    e = String(e || '').trim().toLowerCase();
+    e = e.replace(/^(u00[0-9a-f]{2})+/, '');
+    if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(e)) continue;
+    if (/\.(png|jpe?g|gif|webp|svg)$/.test(e)) continue;
+    const dom = e.split('@')[1];
+    if (JUNK.test(dom)) continue;
+    const b = baseDomain(dom);
+    if (site && b !== site && !FREE.has(b)) continue;
+    if (!out.includes(e)) out.push(e);
+  }
+  out.sort((a, b) => {
+    const sa = baseDomain(a.split('@')[1]) === site ? 0 : 1, sb = baseDomain(b.split('@')[1]) === site ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return (ROLE.includes(a.split('@')[0]) ? 0 : 1) - (ROLE.includes(b.split('@')[0]) ? 0 : 1);
+  });
+  return out;
+}
+
+function toRows(jobs) {
+  const onlyEmail = $('onlyEmail').checked;
+  const out = [];
+  for (const job of jobs) {
+    let results = job.results;
+    if (results && !Array.isArray(results)) results = results.results || results.data || [results];
+    for (const r of (results || [])) {
+      const emails = cleanEmails(r.emails, r.web_site);
+      if (onlyEmail && !emails.length && !$('owner').checked) continue;
+      const a = r.complete_address || {};
+      out.push({
+        search: job.keyword || '',
+        name: r.title || '',
+        category: r.category || '',
+        email: emails[0] || '',
+        email_status: '',
+        other_emails: emails.slice(1).join('; '),
+        phone: r.phone || '',
+        website: (r.web_site || '').split('?')[0],
+        address: r.address || '',
+        city: a.city || '',
+        state: a.state || '',
+        country: a.country || '',
+        rating: r.review_rating || '',
+        reviews: r.review_count || '',
+        status: r.status || '',
+        google_maps_url: r.link || '',
+        place_id: r.place_id || ''
+      });
+    }
+  }
+  return out;
+}
+
+function downloadCsv(rows, filename) {
+  if (!rows.length) { alertMsg('Nothing to export' + ($('onlyEmail').checked ? ' (no leads with email).' : '.')); return; }
+  const cols = Object.keys(rows[0]);
+  const cell = (v) => {
+    const s = String(v == null ? '' : v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const csv = '﻿' + [cols.join(',')].concat(rows.map((r) => cols.map((c) => cell(r[c])).join(','))).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+let vResults = [];
+$('vgo').onclick = async () => {
+  const list = [...new Set($('vlist').value.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@')))];
+  if (!list.length) { $('vsum').textContent = 'Paste at least one email.'; return; }
+  $('vgo').disabled = true; $('vdl').disabled = true;
+  vResults = list.map((e) => ({ email: e, result: '…' }));
+  const paint = () => {
+    $('vres').innerHTML = vResults.map((r) => '<tr><td>' + esc(r.email) + '</td><td><span class="pill ' + (r.result === '…' ? '' : pillClass(r.result)) + '">' + esc(r.result) + '</span></td></tr>').join('');
+  };
+  paint();
+  let next = 0, done = 0;
+  async function lane() {
+    while (next < vResults.length) {
+      const r = vResults[next++];
+      r.result = await verifyOne(r.email);
+      done++;
+      $('vsum').textContent = 'Checked ' + done + ' of ' + vResults.length;
+      paint();
+    }
+  }
+  await Promise.all([lane(), lane(), lane(), lane()]);
+  saveVerifyCache();
+  const c = {};
+  vResults.forEach((r) => { c[r.result] = (c[r.result] || 0) + 1; });
+  $('vsum').textContent = Object.keys(c).map((k) => c[k] + ' ' + k).join(' · ');
+  $('vgo').disabled = false; $('vdl').disabled = false;
+};
+$('vdl').onclick = () => downloadCsv(vResults.map((r) => ({ email: r.email, result: r.result })), 'verified-emails-' + new Date().toISOString().slice(0, 10) + '.csv');
+
+// ---------- Standalone owner finder ----------
+let oResults = [], oStop = false;
+$('ogo').onclick = async () => {
+  const seen = new Set();
+  const items = [];
+  for (const line of $('olist').value.split(/\r?\n/)) {
+    const parts = line.split(/[,\t]/);
+    let site = (parts[0] || '').trim();
+    if (!site || !/\./.test(site)) continue;
+    if (site.includes('@')) site = site.split('@')[1];
+    if (!/^https?:\/\//i.test(site)) site = 'https://' + site;
+    const key = site.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ website: site, owner_name: parts.slice(1).join(' ').trim() });
+    if (items.length >= 500) break;
+  }
+  if (!items.length) { $('osum').textContent = 'Paste at least one website.'; return; }
+  oStop = false;
+  $('ogo').disabled = true; $('odl').disabled = true; $('ostop').disabled = false;
+  oResults = items.map((it) => ({ input: it, res: null }));
+  const paint = () => {
+    $('ores').innerHTML = oResults.map((r) => {
+      const o = r.res;
+      const st = o ? (o.owner_email_status || '') : (oStop ? 'not checked' : '…');
+      return '<tr><td>' + esc(r.input.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</td><td>' +
+        esc(o ? [o.owner_name, o.owner_title].filter(Boolean).join(', ') : '') + '</td><td>' + esc(o ? o.owner_email || '' : '') +
+        '</td><td><span class="pill ' + (st === '…' ? '' : ownerPill(st)) + '" title="' + esc(st) + '">' + esc(ownerShort(st)) +
+        '</span></td><td class="num">' + (o && o.checks_used != null ? o.checks_used : '') + '</td></tr>';
+    }).join('');
+  };
+  paint();
+  let next = 0, done = 0, good = 0;
+  async function lane() {
+    while (next < oResults.length && !oStop) {
+      const r = oResults[next++];
+      const body = { website: r.input.website };
+      if (r.input.owner_name) body.owner_name = r.input.owner_name;
+      r.res = await ownerLookup(body);
+      done++;
+      if (r.res.owner_email && !/unconfirmed/.test(r.res.owner_email_status || '') && /confirmed|found on website/.test(r.res.owner_email_status || '')) good++;
+      $('osum').textContent = 'Done ' + done + ' of ' + oResults.length + ' · ' + good + ' confirmed';
+      paint();
+    }
+  }
+  await Promise.all([lane(), lane(), lane()]);
+  paint();
+  const c = {};
+  oResults.forEach((r) => { const k = r.res ? String(r.res.owner_email_status || 'error').replace(/ \(.*$/, '') : 'not checked'; c[k] = (c[k] || 0) + 1; });
+  $('osum').textContent = Object.keys(c).map((k) => c[k] + ' ' + k).join(' · ');
+  $('ogo').disabled = false; $('odl').disabled = false; $('ostop').disabled = true;
+};
+$('ostop').onclick = () => { oStop = true; $('ostop').disabled = true; $('osum').textContent += ' · stopping after the current lookups…'; };
+$('odl').onclick = () => downloadCsv(oResults.map((r) => {
+  const o = r.res || {};
+  return {
+    website: r.input.website, owner_name: o.owner_name || r.input.owner_name || '', owner_title: o.owner_title || '',
+    owner_email: o.owner_email || '', owner_email_status: r.res ? (o.owner_email_status || '') : 'not checked',
+    name_source: o.name_source || '', mail_provider: (o.domain_info && o.domain_info.provider) || '',
+    tried: (o.tried || []).map((t) => (typeof t === 'string' ? t : t.email + ' (' + t.status + ')')).join('; '), checks_used: o.checks_used || 0
+  };
+}), 'owner-emails-' + new Date().toISOString().slice(0, 10) + '.csv');
+
+// ---------- Owner finder: bulk from CSV ----------
+let coHead = [], coBody = [], coRes = [], coName = 'file', coStop = false;
+function guessCol(head, body, nameRe, valRe) {
+  let i = head.findIndex((h) => nameRe.test(String(h).trim()));
+  if (i >= 0 || !valRe) return i;
+  let best = -1, bestN = 0;
+  head.forEach((h, j) => { const n = body.slice(0, 100).filter((r) => valRe.test(String(r[j] || '').trim())).length; if (n > bestN) { bestN = n; best = j; } });
+  return best;
+}
+function fillSel(id, head, sel, optional) {
+  $(id).innerHTML = (optional ? '<option value="-1">— none —</option>' : '') + head.map((h, i) => '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + esc(h || ('Column ' + (i + 1))) + '</option>').join('');
+  $(id).disabled = false;
+}
+function siteFrom(v) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  if (v.includes('@') && !/^https?:/i.test(v)) v = v.split('@').pop();
+  v = v.split(/[\s;,]+/)[0];
+  if (!/\.[a-z]{2,}/i.test(v)) return '';
+  return /^https?:\/\//i.test(v) ? v : 'https://' + v;
+}
+function coPaint() {
+  const n = Math.min(coBody.length, 50);
+  const di = +$('odom').value;
+  let h = '<table><thead><tr><th>' + esc(coHead[di] || 'website') + '</th><th>Name used</th><th>Owner email</th><th>Result</th></tr></thead><tbody>';
+  for (let i = 0; i < n; i++) {
+    const o = coRes[i];
+    const st = o ? (o.owner_email_status || '') : '';
+    h += '<tr><td>' + esc(coBody[i][di] || '') + '</td><td>' + esc(o ? o.owner_name || '' : coNameFor(coBody[i])) + '</td><td>' + esc(o ? o.owner_email || '' : '') + '</td><td>' + (o ? '<span class="pill ' + ownerPill(st) + '" title="' + esc(st) + '">' + esc(ownerShort(st)) + '</span>' : '') + '</td></tr>';
+  }
+  h += '</tbody></table>' + (coBody.length > n ? '<div class="hint">Showing the first 50 of ' + coBody.length + ' rows; the download has all of them.</div>' : '');
+  $('coprev').innerHTML = h;
+}
+function coNameFor(r) {
+  const fu = +$('ofull').value, fi = +$('ofirst').value, la = +$('olast').value;
+  const full = fu >= 0 ? String(r[fu] || '').trim() : '';
+  if (full) return full;
+  return [fi >= 0 ? String(r[fi] || '').trim() : '', la >= 0 ? String(r[la] || '').trim() : ''].filter(Boolean).join(' ');
+}
+$('ofile').onchange = async () => {
+  const file = $('ofile').files[0];
+  if (!file) return;
+  const rows = parseCsvText(await file.text());
+  if (rows.length < 2) { $('cosum').textContent = 'That file has no data rows.'; return; }
+  coName = file.name.replace(/\.[^.]+$/, '');
+  coHead = rows[0];
+  const w = coHead.length;
+  coBody = rows.slice(1).map((r) => { while (r.length < w) r.push(''); return r; });
+  coRes = [];
+  const dom = guessCol(coHead, coBody, /^(website|web ?site|url|domain|site|company ?website|company ?domain)$/i, /^(https?:\/\/)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/.*)?$/i);
+  fillSel('odom', coHead, dom < 0 ? 0 : dom, false);
+  fillSel('ofull', coHead, guessCol(coHead, coBody, /^(owner|owner ?name|full ?name|name of owner|contact ?name|ceo|founder|doctor|decision ?maker)$/i), true);
+  fillSel('ofirst', coHead, guessCol(coHead, coBody, /^(first ?name|first|fname|given ?name)$/i), true);
+  fillSel('olast', coHead, guessCol(coHead, coBody, /^(last ?name|last|lname|surname|family ?name)$/i), true);
+  ['odom', 'ofull', 'ofirst', 'olast'].forEach((id) => { $(id).onchange = coPaint; });
+  $('cogo').disabled = false; $('codl').disabled = true;
+  $('cosum').textContent = coBody.length + ' rows loaded. Check the columns, then click Find owners in CSV.';
+  coPaint();
+};
+$('cogo').onclick = async () => {
+  const di = +$('odom').value;
+  coStop = false; coRes = new Array(coBody.length);
+  ['cogo', 'ofile', 'odom', 'ofull', 'ofirst', 'olast'].forEach((id) => { $(id).disabled = true; });
+  $('costop').disabled = false; $('codl').disabled = true;
+  const groups = new Map();
+  coBody.forEach((r, i) => {
+    const site = siteFrom(r[di]);
+    if (!site) { coRes[i] = { owner_email_status: 'no website / domain' }; return; }
+    let host = '';
+    try { host = baseDomain(new URL(site).hostname); } catch (e) {}
+    if (FREE.has(host) || /^(gmx|yandex|mail|zoho|hey)\./.test(host)) { coRes[i] = { owner_email_status: 'skipped: free email provider (' + host + ')' }; return; }
+    const name = coNameFor(r);
+    const key = site.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') + '|' + name.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { site, name, rows: [] });
+    groups.get(key).rows.push(i);
+  });
+  const jobs = [...groups.values()];
+  let next = 0, done = 0, good = 0;
+  coPaint();
+  async function lane() {
+    while (next < jobs.length && !coStop) {
+      const j = jobs[next++];
+      const body = { website: j.site };
+      if (j.name) body.owner_name = j.name;
+      const res = await ownerLookup(body);
+      j.rows.forEach((i) => { coRes[i] = res; });
+      done++;
+      if (res.owner_email && !/unconfirmed/.test(res.owner_email_status || '') && /confirmed|found on website/.test(res.owner_email_status || '')) good++;
+      $('cosum').textContent = 'Done ' + done + ' of ' + jobs.length + ' lookups · ' + good + ' confirmed';
+      if (done % 3 === 0 || done === jobs.length) coPaint();
+    }
+  }
+  await Promise.all([lane(), lane(), lane()]);
+  coPaint();
+  const c = {};
+  for (let i = 0; i < coBody.length; i++) { const o = coRes[i]; const k = o ? String(o.owner_email_status || 'error').replace(/ \(.*$/, '') : 'not checked'; c[k] = (c[k] || 0) + 1; }
+  $('cosum').textContent = Object.keys(c).map((k) => c[k] + ' ' + k).join(' · ');
+  ['cogo', 'ofile', 'odom', 'ofull', 'ofirst', 'olast'].forEach((id) => { $(id).disabled = false; });
+  $('costop').disabled = true; $('codl').disabled = false;
+};
+$('costop').onclick = () => { coStop = true; $('costop').disabled = true; $('cosum').textContent += ' · stopping after the current lookups…'; };
+$('codl').onclick = () => {
+  const head = coHead.concat(['owner_name', 'owner_title', 'owner_email', 'owner_email_status']);
+  const rows = coBody.map((r, i) => {
+    const o = coRes[i] || null;
+    const row = {};
+    head.forEach((h, k) => { row[k] = k < coHead.length ? r[k] : ''; });
+    row[coHead.length] = o ? o.owner_name || '' : '';
+    row[coHead.length + 1] = o ? o.owner_title || '' : '';
+    row[coHead.length + 2] = o ? o.owner_email || '' : '';
+    row[coHead.length + 3] = o ? o.owner_email_status || '' : 'not checked';
+    return row;
+  });
+  const cell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = '﻿' + [head.map(cell).join(',')].concat(rows.map((r) => head.map((_, k) => cell(r[k])).join(','))).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = coName + '-with-owners.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+
+// ---------- CSV upload verification ----------
+function parseCsvText(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const count = (ch) => first.split(ch).length;
+  const delim = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === delim) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = '';
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); if (row.length > 1 || row[0] !== '') rows.push(row); }
+  return rows;
+}
+const EMAIL_RE = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+function emailsIn(cell) { return [...new Set((String(cell || '').match(EMAIL_RE) || []).map((e) => e.toLowerCase().replace(/^u0022/, '')))]; }
+
+let csvHead = [], csvBody = [], csvStatus = [], csvOwner = [], csvName = 'file', csvStop = false;
+function guessEmailCol(head, body) {
+  const sample = body.slice(0, 200);
+  let best = -1, bestScore = 0;
+  head.forEach((h, i) => {
+    let score = sample.filter((r) => emailsIn(r[i]).length).length;
+    if (/e-?mail/i.test(h)) score += 1000;
+    if (/status|other|secondary|alt|valid/i.test(h)) score -= 500;
+    if (score > bestScore) { bestScore = score; best = i; }
+  });
+  return best;
+}
+function ownerPill(s) { s = String(s || ''); return /^confirmed|found on website/.test(s) ? 'completed' : /unconfirmed/.test(s) ? 'running' : /^…$/.test(s) ? '' : 'failed'; }
+function renderCsvPreview() {
+  const col = +$('ccol').value;
+  const show = csvBody.slice(0, 50);
+  const showOwner = csvOwner.some(Boolean);
+  const head = ['#', csvHead[col] || 'email', 'email_status'].concat(showOwner ? ['owner'] : []);
+  $('cprev').innerHTML = '<table><thead><tr>' + head.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+    show.map((r, i) => {
+      const s = csvStatus[i] || '';
+      const cls = s === '…' || !s ? '' : pillClass(s.split('; ').map((x) => x.replace(/^[^:]*@[^:]*: /, ''))[0]);
+      return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(r[col] || '') + '</td><td>' + (s ? '<span class="pill ' + cls + '">' + esc(s) + '</span>' : '') + '</td>' +
+        (showOwner ? '<td>' + (csvOwner[i] ? esc([csvOwner[i].owner_name, csvOwner[i].owner_email].filter(Boolean).join(' · ')) + ' <span class="pill ' + ownerPill(csvOwner[i].owner_email_status) + '">' + esc(ownerShort(csvOwner[i].owner_email_status)) + '</span>' : '') + '</td>' : '') + '</tr>';
+    }).join('') + '</tbody></table>' + (csvBody.length > 50 ? '<div class="hint">Showing the first 50 of ' + csvBody.length + ' rows. The download has all of them.</div>' : '');
+}
+$('cfile').onchange = async () => {
+  const file = $('cfile').files[0];
+  if (!file) return;
+  csvName = file.name.replace(/\.[^.]+$/, '');
+  const rows = parseCsvText(await file.text());
+  if (rows.length < 2) { $('csum').textContent = 'That file has no data rows.'; return; }
+  csvHead = rows[0].map((h, i) => h.trim() || 'column ' + (i + 1));
+  csvBody = rows.slice(1);
+  csvStatus = [];
+  const g = guessEmailCol(csvHead, csvBody);
+  $('ccol').innerHTML = csvHead.map((h, i) => '<option value="' + i + '">' + esc(h) + '</option>').join('');
+  $('cweb').innerHTML = '<option value="-1">— none —</option>' + csvHead.map((h, i) => '<option value="' + i + '">' + esc(h) + '</option>').join('');
+  let wi = csvHead.findIndex((h) => /web\s*site|^url$|^site$|domain|homepage/i.test(h));
+  if (wi < 0) wi = csvHead.findIndex((h, i) => csvBody.slice(0, 50).filter((r) => /^(https?:\/\/|www\.)/i.test(String(r[i] || '').trim())).length > 5);
+  $('cweb').value = String(wi); $('cweb').disabled = false; csvOwner = [];
+  $('ccol').value = String(g < 0 ? 0 : g);
+  $('ccol').disabled = false; $('cgo').disabled = false; $('cdl').disabled = true;
+  const n = new Set(csvBody.flatMap((r) => emailsIn(r[+$('ccol').value]))).size;
+  $('csum').textContent = csvBody.length + ' rows loaded · ' + n + ' unique emails in “' + csvHead[+$('ccol').value] + '”' + (g < 0 ? ' — pick the email column' : '');
+  renderCsvPreview();
+};
+$('ccol').onchange = () => {
+  csvStatus = []; $('cdl').disabled = true;
+  const n = new Set(csvBody.flatMap((r) => emailsIn(r[+$('ccol').value]))).size;
+  $('csum').textContent = csvBody.length + ' rows · ' + n + ' unique emails in “' + csvHead[+$('ccol').value] + '”';
+  renderCsvPreview();
+};
+$('cgo').onclick = async () => {
+  const col = +$('ccol').value;
+  const all = [...new Set(csvBody.flatMap((r) => emailsIn(r[col])))];
+  const wcol = +$('cweb').value;
+  const wantOwner = $('cown').checked && wcol >= 0;
+  if ($('cown').checked && wcol < 0) { $('csum').textContent = 'Pick the website column to find owner emails.'; return; }
+  if (!all.length && !wantOwner) { $('csum').textContent = 'No emails found in that column — pick another one.'; return; }
+  csvOwner = [];
+  csvStop = false;
+  $('cgo').disabled = true; $('ccol').disabled = true; $('cfile').disabled = true; $('cstop').disabled = false; $('cdl').disabled = true;
+  const res = {};
+  const fill = () => {
+    csvStatus = csvBody.map((r) => {
+      const es = emailsIn(r[col]);
+      if (!es.length) return 'no email';
+      const parts = es.map((e) => res[e] || (csvStop ? 'not checked' : '…'));
+      return es.length === 1 ? parts[0] : es.map((e, i) => e + ': ' + parts[i]).join('; ');
+    });
+  };
+  fill(); renderCsvPreview();
+  let next = 0, done = 0, lastPaint = 0;
+  async function lane() {
+    while (next < all.length && !csvStop) {
+      const e = all[next++];
+      res[e] = await verifyOne(e);
+      done++;
+      $('csum').textContent = 'Checked ' + done + ' of ' + all.length + ' emails…';
+      if (Date.now() - lastPaint > 1500) { lastPaint = Date.now(); fill(); renderCsvPreview(); saveVerifyCache(); }
+    }
+  }
+  await Promise.all([lane(), lane(), lane(), lane()]);
+  saveVerifyCache();
+  fill(); renderCsvPreview();
+  const c = {};
+  all.forEach((e) => { const k = res[e] || 'not checked'; c[k] = (c[k] || 0) + 1; });
+  const verifySummary = Object.keys(c).sort((a, b) => rankOf(a) - rankOf(b)).map((k) => c[k] + ' ' + k).join(' · ');
+  if (wantOwner && !csvStop) {
+    const idx = csvBody.map((r, i) => i).filter((i) => String(csvBody[i][wcol] || '').trim());
+    csvOwner = csvBody.map((r, i) => (String(r[wcol] || '').trim() ? { owner_email_status: '…' } : { owner_email_status: 'no website' }));
+    renderCsvPreview();
+    let n2 = 0, d2 = 0, ok2 = 0;
+    async function olane() {
+      while (n2 < idx.length && !csvStop) {
+        const i = idx[n2++];
+        const known = emailsIn(csvBody[i][col]);
+        csvOwner[i] = await ownerLookup({ website: String(csvBody[i][wcol]).trim(), emails: known });
+        d2++;
+        if (/^confirmed|found on website/.test(csvOwner[i].owner_email_status || '')) ok2++;
+        $('csum').textContent = 'Finding owners ' + d2 + ' of ' + idx.length + ' (' + ok2 + ' confirmed)…';
+        if (Date.now() - lastPaint > 1500) { lastPaint = Date.now(); renderCsvPreview(); }
+      }
+    }
+    await Promise.all([olane(), olane(), olane()]);
+    csvOwner = csvOwner.map((o) => (o && o.owner_email_status === '…' ? { owner_email_status: 'not checked' } : o));
+    renderCsvPreview();
+    const oc = {};
+    csvOwner.forEach((o) => { const k = String((o && o.owner_email_status) || 'no website').replace(/ \(.*$/, ''); oc[k] = (oc[k] || 0) + 1; });
+    $('csum').textContent = (csvStop ? 'Stopped. ' : 'Done. ') + (all.length ? 'Emails: ' + verifySummary + '. ' : '') + 'Owners: ' + Object.keys(oc).map((k) => oc[k] + ' ' + k).join(' · ');
+  } else {
+    $('csum').textContent = (csvStop ? 'Stopped. ' : 'Done. ') + verifySummary;
+  }
+  $('cgo').disabled = false; $('ccol').disabled = false; $('cfile').disabled = false; $('cstop').disabled = true; $('cdl').disabled = false;
+};
+$('cstop').onclick = () => { csvStop = true; $('cstop').disabled = true; $('csum').textContent = 'Stopping after the emails in progress…'; };
+$('cdl').onclick = () => {
+  const col = +$('ccol').value;
+  const cell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const ins = (arr, v) => arr.slice(0, col + 1).concat([v], arr.slice(col + 1));
+  const hasOwner = csvOwner.some(Boolean);
+  const OWN = ['owner_name', 'owner_title', 'owner_email', 'owner_email_status'];
+  const lines = [ins(csvHead, 'email_status').concat(hasOwner ? OWN : [])];
+  let dropped = 0;
+  csvBody.forEach((r, i) => {
+    const s = csvStatus[i] || '';
+    if ($('cdrop').checked) {
+      const parts = s.split('; ').map((x) => x.replace(/^[^:\s]*@[^:\s]*: /, ''));
+      if (s !== 'no email' && parts.every(isBad) && !(csvOwner[i] && csvOwner[i].owner_email)) { dropped++; return; }
+    }
+    const padded = r.concat(Array(Math.max(0, csvHead.length - r.length)).fill(''));
+    const o = csvOwner[i] || {};
+    lines.push(ins(padded, s).concat(hasOwner ? OWN.map((k) => o[k] || '') : []));
+  });
+  const csv = '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = csvName + '-verified.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  if (dropped) $('csum').textContent += ' · ' + dropped + ' bad rows left out of the download';
+};
+
+loadJobs();
+setInterval(loadJobs, 15000);
+</script>
+</body>
+</html>
