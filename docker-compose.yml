@@ -40,7 +40,8 @@ services:
         mkdir -p /m && cd /m
         [ -f go.mod ] || go mod init migrator
         printf 'package main\nimport (\n"fmt"\n"os"\n"github.com/gosom/google-maps-scraper/migrations"\n)\nfunc main() {\nn, err := migrations.RunWithDSN(os.Getenv("DATABASE_URL"))\nif err != nil { fmt.Println(err); os.Exit(1) }\nfmt.Println("migrations applied:", n)\n}\n' > main.go
-        go get github.com/gosom/google-maps-scraper/migrations@main
+        go mod edit -replace "github.com/gosom/google-maps-scraper=${MIGRATIONS_REPO:-github.com/raselbepary/google-maps-scraper}@${MIGRATIONS_REF:-a53d66610a04a42dacf01d2aa3f9826bbfb271ea}"
+        go get github.com/gosom/google-maps-scraper/migrations
         go run .
     depends_on:
       postgres:
@@ -48,7 +49,7 @@ services:
 
   # One-off: creates the scraper admin login (fails harmlessly if it already exists).
   create-admin:
-    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    image: ${SCRAPER_IMAGE:-ghcr.io/gosom/google-maps-scraper-saas@sha256:96bc6430e637aa7e6f5e1218c4ac51e986a848263ed2480686bc8817347cc9fe}
     restart: "no"
     environment:
       DATABASE_URL: *db_url
@@ -61,7 +62,7 @@ services:
 
   # Google Maps scraper web app + API (leads domain)
   server:
-    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    image: ${SCRAPER_IMAGE:-ghcr.io/gosom/google-maps-scraper-saas@sha256:96bc6430e637aa7e6f5e1218c4ac51e986a848263ed2480686bc8817347cc9fe}
     restart: unless-stopped
     command: ["serve"]
     environment:
@@ -82,7 +83,7 @@ services:
 
   # Runs the scrape jobs (headless browser)
   worker:
-    image: ghcr.io/gosom/google-maps-scraper-saas:latest
+    image: ${SCRAPER_IMAGE:-ghcr.io/gosom/google-maps-scraper-saas@sha256:96bc6430e637aa7e6f5e1218c4ac51e986a848263ed2480686bc8817347cc9fe}
     restart: unless-stopped
     command: ["worker"]
     environment:
@@ -106,7 +107,7 @@ services:
 
   # Email verifier (Reacher). Needs outbound port 25 open on the VPS.
   reacher:
-    image: reacherhq/backend:latest
+    image: ${REACHER_IMAGE:-reacherhq/backend@sha256:6f05f02980c9bebe894d3fc7d312bf569a39063ad3b789bd510631884c7a8153}
     restart: unless-stopped
     environment:
       SERVICE_FQDN_REACHER_8080: /
