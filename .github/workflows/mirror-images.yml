@@ -1,0 +1,37 @@
+# Copies the exact upstream images this stack uses into your own
+# GitHub Container Registry (ghcr.io/<you>/...), so a redeploy keeps
+# working even if the original images are deleted.
+# Run it from the Actions tab -> "Mirror images" -> Run workflow.
+name: Mirror images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Copy images (all architectures, same digests)
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -e
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          docker buildx imagetools create \
+            -t ghcr.io/$owner/google-maps-scraper-saas:v1.30.1 \
+            ghcr.io/gosom/google-maps-scraper-saas@sha256:96bc6430e637aa7e6f5e1218c4ac51e986a848263ed2480686bc8817347cc9fe
+          docker buildx imagetools create \
+            -t ghcr.io/$owner/reacher-backend:2026-10-05 \
+            docker.io/reacherhq/backend@sha256:6f05f02980c9bebe894d3fc7d312bf569a39063ad3b789bd510631884c7a8153
+          docker buildx imagetools inspect ghcr.io/$owner/google-maps-scraper-saas:v1.30.1
+          docker buildx imagetools inspect ghcr.io/$owner/reacher-backend:2026-10-05
