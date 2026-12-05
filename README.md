@@ -86,12 +86,27 @@ Run `sh scripts/backup.sh` regularly (e.g. a daily cron job) and keep copies off
 
 ---
 
+## Pinned versions and your own copies
+
+This stack uses two open-source projects. Each is pinned to the exact version that was tested, so a redeploy never pulls in surprise updates:
+
+| Part | Original | Your fork | Pinned to |
+|---|---|---|---|
+| Google Maps scraper | [gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper) | [raselbepary/google-maps-scraper](https://github.com/raselbepary/google-maps-scraper) | v1.30.1 (`a53d666`), image digest `sha256:96bc6430...` |
+| Email verifier | [reacherhq/check-if-email-exists](https://github.com/reacherhq/check-if-email-exists) | [raselbepary/check-if-email-exists](https://github.com/raselbepary/check-if-email-exists) | image digest `sha256:6f05f029...` (built 2026-10-05) |
+
+The database setup step already builds from your fork.
+
+**Keep your own copy of the images** (do this once): in this repo open **Actions -> Mirror images -> Run workflow**. It copies both images to your GitHub packages (`ghcr.io/raselbepary/...`). If the originals ever disappear, set `SCRAPER_IMAGE` and `REACHER_IMAGE` in `.env` to your copies (see `.env.example`). If the packages are private, run `docker login ghcr.io` on the server first, or make them public under your GitHub profile -> Packages -> package settings.
+
+**Upgrading on purpose:** change the digests in `docker-compose.yml` (or the `.env` overrides), deploy on a test server first, then commit.
+
 ## Useful commands
 
 ```bash
 docker compose ps                      # status
 docker compose logs -f gateway         # logs of one service
-docker compose pull && docker compose up -d --build   # update images
+docker compose pull && docker compose up -d --build   # re-pull pinned images, rebuild
 docker compose restart ui              # after changing UI_PASSWORD etc.
 ```
 
