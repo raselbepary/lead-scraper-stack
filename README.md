@@ -14,7 +14,7 @@ Self-hosted lead generation stack:
 | `server` | `LEADS_DOMAIN` | Scraper admin panel (login: `ADMIN_USER` / `ADMIN_PASSWORD`) |
 | `worker`, `reacher`, `postgres` | none | Internal |
 
-API and MCP docs: [docs/API.md](docs/API.md).
+API and MCP docs: [docs/API.md](docs/API.md). How everything works (architecture, data, common tasks, troubleshooting): [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). AI agents: see [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -107,7 +107,7 @@ The database setup step already builds from your fork.
 docker compose ps                      # status
 docker compose logs -f gateway         # logs of one service
 docker compose pull && docker compose up -d --build   # re-pull pinned images, rebuild
-docker compose restart ui              # after changing UI_PASSWORD etc.
+docker compose up -d ui                # apply changed .env values (restart does not)
 ```
 
 ## Project layout
@@ -120,6 +120,8 @@ gateway/                  REST API + MCP + API keys + owner finder (Node 22, no 
 ui/                       search page, CSV tools, developers page (nginx)
 scripts/                  gen-secrets.sh, backup.sh, restore.sh
 docs/API.md               API & MCP documentation
+docs/HOW-IT-WORKS.md      architecture, data, tasks, troubleshooting
+AGENTS.md, CLAUDE.md      instructions for AI coding agents
 ```
 
 ## Security notes
